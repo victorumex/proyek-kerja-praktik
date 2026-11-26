@@ -927,16 +927,16 @@ def render_jatim(D, bulan, awal):
     tampil(rapikan(fig, 360, facet=True))
 
 
-def render_lkm():
-    """Bagian LKM. Seluruh logika ada di lkm_section.py (data: file Excel LKM di folder data/).
-    Fungsi tampilan dan palet dari file ini diteruskan agar gaya grafiknya seragam dengan bagian Dana Pensiun."""
+def render_lkm(filt=None):
+    """Bagian LKM. Data dan analisis dibaca dari file Excel melalui lkm_section.py.
+    Komponen tampilan dari app.py diteruskan agar gaya visual LKM tetap konsisten."""
     ui = SimpleNamespace(
         kpi=kpi, judul_grafik=judul_grafik, seksi=seksi, tampil=tampil, rapikan=rapikan,
         angka=angka, sg=sg, arah_delta=arah_delta, peta_warna=peta_warna, muat_geo=muat_geo,
         MERAH=MERAH, MERAH_TUA=MERAH_TUA, MERAH_TERANG=MERAH_TERANG, MERAH_MUDA=MERAH_MUDA,
         ARANG=ARANG, ABU=ABU, ABU_MUDA=ABU_MUDA, EMAS=EMAS, HIJAU=HIJAU,
         WARNA_INSTR=WARNA_INSTR, SKALA_URUT=SKALA_URUT, SKALA_DIV=SKALA_DIV, ABU_PETA=ABU_PETA)
-    lkm_section.render(ui, DATA_DIR, FILTER_LKM)
+    lkm_section.render(ui, DATA_DIR, filt)
 
 
 # =====================================================================
@@ -987,7 +987,7 @@ with tab_dp:
     with t6:
         render_jatim(DATA, bulan_pilih, AWAL)
 with tab_lkm:
-    render_lkm()
+    render_lkm(FILTER_LKM)
 
 st.markdown(f'<div class="foot">{INSTANSI}<br>Data: Portal Data OJK (Dana Pensiun Konvensional). '
             f'Dashboard ini bersifat analisis deskriptif untuk keperluan akademik.</div>', unsafe_allow_html=True)
