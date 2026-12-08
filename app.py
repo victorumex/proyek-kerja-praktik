@@ -131,13 +131,10 @@ def uri_aset(kunci, **kw):
 
 CSS = """
 <style>
-.stApp {background:__LATAR__;}
-.block-container {padding-top:1.2rem; padding-bottom:2rem; max-width:1320px;}
+.stApp {background:#FFFFFF;}
+.block-container {padding-top:2.2rem; padding-bottom:2rem; max-width:1200px;}
 footer {visibility:hidden;}
 header[data-testid="stHeader"] {background:transparent;}
-[data-testid="stSidebar"] {background:#FFFFFF; border-right:1px solid #EFE7E7;}
-h1,h2,h3,h4 {color:__ARANG__;}
-
 .hero {border-radius:18px; overflow:hidden; padding:16px 22px 30px; color:#fff; margin-bottom:18px;
   background:linear-gradient(105deg, rgba(70,0,12,.94) 0%, rgba(125,8,26,.82) 48%, rgba(30,30,30,.55) 100%),
   url("__FOTO__") center 38%/cover no-repeat; box-shadow:0 6px 18px rgba(94,0,16,.25);}
@@ -153,39 +150,25 @@ h1,h2,h3,h4 {color:__ARANG__;}
 .chips span {display:inline-block; background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.32);
   padding:4px 13px; border-radius:999px; font-size:.8rem; margin:0 8px 6px 0; color:#fff;}
 
-.kpi {background:#fff; border-radius:14px; padding:15px 18px 13px; border:1px solid #EFE7E7;
-  border-left:5px solid __MERAH__; box-shadow:0 1px 4px rgba(0,0,0,.05); height:100%;}
-.kpi .l {font-size:.74rem; color:__ABU__; text-transform:uppercase; letter-spacing:.07em; font-weight:600;}
-.kpi .v {font-size:1.85rem; font-weight:800; color:__ARANG__; line-height:1.2; margin:3px 0 2px;}
-.kpi .d {font-size:.84rem; font-weight:600;}
-.kpi .n {font-size:.76rem; color:__ABU__; margin-top:2px;}
+.kpi {border-top:2px solid __ARANG__; padding:10px 0 6px;}
+.kpi .l {font-size:.82rem; color:__ABU__;}
+.kpi .v {font-size:1.7rem; font-weight:700; color:__ARANG__; line-height:1.25;}
+.kpi .d {font-size:.82rem;}
+.kpi .n {font-size:.76rem; color:__ABU__;}
 .up {color:__HIJAU__;} .down {color:#B3202E;} .flat {color:__ABU__;}
-
-.judul-grafik {font-weight:700; font-size:1.02rem; color:__ARANG__; margin:6px 0 0;}
+.judul-grafik {font-weight:600; font-size:1rem; color:__ARANG__; margin:18px 0 0;}
 .sub-grafik {font-size:.82rem; color:__ABU__; margin:0 0 4px;}
-.seksi {font-size:1.25rem; font-weight:800; color:__MERAH__; margin:18px 0 2px; padding-left:10px; border-left:5px solid __MERAH__;}
-
-.insight {min-height:172px; background:#fff; border:1px solid #EFE7E7; border-radius:12px; padding:14px 16px; height:100%;
-  box-shadow:0 1px 3px rgba(0,0,0,.04);}
-.insight .no {display:inline-block; width:26px; height:26px; line-height:26px; text-align:center; border-radius:50%;
-  background:__MERAH__; color:#fff; font-weight:700; font-size:.82rem; margin-right:8px;}
-.insight .jd {font-weight:700; color:__ARANG__; font-size:.95rem;}
-.insight p {margin:8px 0 0; font-size:.88rem; color:#3d3d3d; line-height:1.5;}
-
-button[data-baseweb="tab"] {font-weight:600;}
-button[data-baseweb="tab"][aria-selected="true"] {color:__MERAH__;}
-div[data-baseweb="tab-highlight"] {background-color:__MERAH__ !important;}
-
-.lkm-box {border:2px dashed #C9B8B8; border-radius:16px; padding:46px 24px; text-align:center;
-  background:#fff; color:__ABU__;}
-.lkm-box h3 {color:__MERAH__; margin-bottom:6px;}
-.foot {margin-top:28px; padding:16px 4px; border-top:1px solid #E6DEDE; color:__ABU__; font-size:.8rem;}
+.seksi {font-size:1.15rem; font-weight:700; color:__ARANG__; margin:24px 0 4px;}
+.insight {border-top:1px solid #E6E2E2; padding:10px 0 14px;}
+.insight .jd {font-weight:600; color:__ARANG__; font-size:.92rem;}
+.insight p {margin:4px 0 0; font-size:.88rem; line-height:1.55; color:#3d3d3d;}
+.foot {margin-top:32px; padding-top:12px; border-top:1px solid #E6E2E2; color:__ABU__; font-size:.78rem;}
 </style>
 """
 
 
 def pasang_css():
-    css = (CSS.replace("__LATAR__", LATAR).replace("__ARANG__", ARANG).replace("__MERAH__", MERAH)
+    css = (CSS.replace("__ARANG__", ARANG).replace("__MERAH__", MERAH)
               .replace("__ABU__", ABU).replace("__HIJAU__", HIJAU)
               .replace("__FOTO__", uri_aset("foto", jpeg=True)))
     st.markdown(css, unsafe_allow_html=True)
@@ -209,6 +192,90 @@ def hero(periode_teks):
             f'<div class="eyebrow">Karya Kerja Praktik · OJK Jawa Timur</div>'
             f'<h1>{JUDUL}</h1><p class="sub">{SUBJUDUL}</p><div class="chips">{chips}</div></div>')
     st.markdown(html, unsafe_allow_html=True)
+
+
+KONTEKS = {
+    "Dana Pensiun": (
+        "Dana pensiun mengelola iuran untuk dibayarkan sebagai manfaat pensiun. Dashboard ini memantau "
+        "aset neto, penempatan investasi, imbal hasil, dan sebaran wilayahnya. Tiga jenis yang dibandingkan: "
+        "**DKPPMP** (dana pensiun pemberi kerja, manfaat pasti), **DKPPIP** (dana pensiun pemberi kerja, "
+        "iuran pasti), dan **DPLK** (dana pensiun lembaga keuangan)."),
+    "LKM": (
+        "Lembaga Keuangan Mikro (LKM) memberi pinjaman dan mengelola simpanan skala mikro bagi masyarakat "
+        "(UU No. 1 Tahun 2013). Dashboard ini memantau ukuran, permodalan, kinerja, dan sebaran LKM "
+        "konvensional, serta mengelompokkan provinsi yang profil keuangannya mirip."),
+}
+
+
+def konteks(sektor, bulan_list):
+    st.markdown(KONTEKS[sektor])
+    st.caption(f"Sumber: Portal Data OJK. Bulan ditampilkan: {', '.join(label_bulan(b) for b in bulan_list)}. "
+               f"Angka kartu = posisi {label_bulan(bulan_list[-1])}; perubahan dihitung terhadap "
+               f"{label_bulan(bulan_list[0])}.")
+
+
+def pilih_bulan(opsi, prefix):
+    """Kotak centang bulan; minimal dua agar perubahan bisa dihitung."""
+    st.markdown("**Bulan**")
+    kolom = st.columns(2)
+    pilih = [b for i, b in enumerate(opsi)
+             if kolom[i % 2].checkbox(label_bulan(b), value=True, key=f"{prefix}_{b}")]
+    if len(pilih) < 2:
+        st.warning("Centang minimal dua bulan.")
+        st.stop()
+    return pilih
+
+
+def panel_per_kategori(d, kategori, urutan_kat, kolom, urutan_bulan, judul, hover, maks=None):
+    """Satu diagram batang per kategori, sumbu y sama agar bisa dibandingkan."""
+    cols = st.columns(len(urutan_kat))
+    batas = (maks or d[kolom].max()) * 1.15
+    for col, kat in zip(cols, urutan_kat):
+        x = d[d[kategori] == kat]
+        with col:
+            fig = go.Figure(go.Bar(x=x.periode, y=x[kolom], marker_color=MERAH,
+                                   hovertemplate=hover + "<extra></extra>"))
+            rapikan(fig, 250)
+            fig.update_layout(title=dict(text=judul[kat], font=dict(size=13), x=0))
+            fig.update_xaxes(categoryorder="array", categoryarray=urutan_bulan)
+            fig.update_yaxes(range=[0, batas])
+            tampil(fig)
+
+
+# ---------- daftar data ----------
+FILE_DP = {"portofolio": "Portofolio, risiko", "aset neto": "Aset neto, piutang iuran, peta",
+           "rasio": "ROA, ROI, rasio investasi", "entitas": "Jumlah entitas"}
+FILE_LKM = {("total", "aset"): "Aset per provinsi", ("total", "liabilitas"): "Liabilitas per provinsi",
+            ("total", "ekuitas"): "Ekuitas per provinsi", ("jumlah", "entitas"): "Jumlah LKM",
+            ("kegiatan", "usaha"): "Pinjaman, simpanan, penempatan", ("laba", "rugi"): "Pendapatan, beban, SHU",
+            ("posisi", "keuangan"): "Neraca nasional", ("rasio", "keuangan"): "Hanya catatan kualitas data"}
+
+
+@st.cache_data(show_spinner=False)
+def baca_mentah(path):
+    p = Path(path)
+    if p.suffix == ".csv":
+        return pd.read_csv(p)
+    return pd.read_excel(p, sheet_name="Data", header=None).astype("string")
+
+
+def render_data(sektor):
+    if sektor == "LKM":
+        files = sorted(p for p in DATA_DIR.glob("*.xlsx") if "lkm" in p.name.lower())
+        peta = FILE_LKM
+    else:
+        files = sorted(DATA_DIR.glob("*.csv"))
+        peta = {(k,): v for k, v in FILE_DP.items()}
+    guna = {p: next((v for k, v in peta.items() if all(x in p.name.lower() for x in k)), None) for p in files}
+    seksi("Data yang digunakan")
+    st.dataframe(pd.DataFrame([{"File": p.name, "Status": "Dipakai" if g else "Tidak dipakai",
+                                "Kegunaan": g or "-"} for p, g in guna.items()]), hide_index=True)
+    pilih = st.selectbox("Lihat isi file", [p for p, g in guna.items() if g], format_func=lambda p: p.stem,
+                         key=f"data_{sektor}")
+    df = baca_mentah(str(pilih))
+    st.caption(f"{angka(len(df), 0)} baris, {len(df.columns)} kolom (data mentah). Ditampilkan 200 baris pertama.")
+    st.dataframe(df.head(200), hide_index=True)
+    st.download_button("Unduh file asli", pilih.read_bytes(), file_name=pilih.name)
 
 
 def kpi(label, nilai, delta=None, arah="flat", catatan=""):
@@ -497,16 +564,16 @@ def temuan(D, awal, akhir):
               nas.jenis.isin(JENIS_DANA)].pivot(index="jenis", columns="rasio", values="nilai")
     gap = gap["ROI Realisasi+Unrealisasi"] - gap["ROI Realisasi"]
     out.append(("Imbal hasil: realisasi vs unrealisasi",
-                f"ROI realisasi kumulatif {angka(s['ROI Realisasi'], 2)}%, tetapi setelah memasukkan unrealisasi "
-                f"menjadi {angka(s['ROI Realisasi+Unrealisasi'], 2)}%. Selisih terbesar ada di {gap.idxmin()} "
-                f"({angka(gap.min(), 2)} poin)."))
+                f"ROI realisasi kumulatif {angka(s['ROI Realisasi'], 2)}%, sedangkan setelah memasukkan unrealisasi "
+                f"menjadi {angka(s['ROI Realisasi+Unrealisasi'], 2)}%. Selisih terbesar ada di {gap.abs().idxmax()} "
+                f"({sg(gap[gap.abs().idxmax()], 2)} poin)."))
     # 4. piutang iuran
     pt = D["piutang"]
     if not pt[pt.jenis == "DKPPMP"].empty:
         a = pt[(pt.jenis == "DKPPMP")].groupby("bulan").nilai_T.sum()
         tb = pt[(pt.jenis == "DKPPMP") & (pt.baris == "Iuran Tambahan") & (pt.bulan == akhir)].nilai_T.sum()
         out.append(("Piutang iuran DKPPMP",
-                    f"Piutang iuran naik dari Rp{angka(a[awal], 2)} T menjadi Rp{angka(a[akhir], 2)} T "
+                    f"Piutang iuran {'naik' if a[akhir] > a[awal] else 'turun'} dari Rp{angka(a[awal], 2)} T menjadi Rp{angka(a[akhir], 2)} T "
                     f"({sg((a[akhir] / a[awal] - 1) * 100, 0)}%), dan {angka(tb / a[akhir] * 100, 0)}% di antaranya adalah "
                     f"Iuran Tambahan."))
     # 5. wilayah & konsentrasi
@@ -615,44 +682,31 @@ def render_ringkasan(D, bulan, jenis, awal, akhir):
         v = roi.iloc[0] if len(roi) else np.nan
         vr = roi_r.iloc[0] if len(roi_r) else np.nan
         kpi("ROI realisasi + unrealisasi", f"{angka(v, 2)}%", f"ROI realisasi {angka(vr, 2)}%",
-            "flat", f"Kumulatif tahun berjalan · {label_bulan(bulan)}")
+            "flat", f"Posisi {label_bulan(bulan)}")
     with c[3]:
         dn = int(n_ent - n_ent0)
         kpi("Entitas izin aktif", f"{int(n_ent)}", f"{dn:+d} sejak {label_bulan(awal)}" if dn else "Tidak berubah",
             arah_delta(dn), f"{NAMA_JENIS[jenis]} · {label_bulan(bulan)}")
 
-    seksi("Temuan utama")
+    seksi("Ringkasan")
     st.caption(f"Seluruh jenis dana, periode {label_bulan(awal)} - {label_bulan(akhir)}. "
                "Semua angka dihitung otomatis dari data.")
-    items = temuan(D, awal, akhir)
-    for mulai in (0, 3):
-        baris = items[mulai:mulai + 3]
-        if not baris:
-            continue
-        cols = st.columns(3)
-        for col, (i, (jd, isi)) in zip(cols, enumerate(baris, start=mulai + 1)):
-            col.markdown(f'<div class="insight"><span class="no">{i}</span><span class="jd">{jd}</span>'
-                         f'<p>{isi}</p></div>', unsafe_allow_html=True)
-        st.write("")
+    kartu_ringkasan(temuan(D, awal, akhir))
 
-    k1, k2 = st.columns([3, 2])
-    with k1:
-        judul_grafik("Aset neto per bulan", "Rp triliun, per jenis dana")
-        d = seri_neto(kunci)
-        d = d[d.jenis.isin(JENIS_DANA)]
-        fig = px.bar(d, x="periode", y="nilai_T", color="jenis", color_discrete_map=WARNA_JENIS,
-                     labels={"nilai_T": "Rp triliun"})
-        fig.update_traces(hovertemplate="%{x}<br>%{fullData.name}: Rp%{y:,.1f} T<extra></extra>")
-        tampil(rapikan(fig, 340, periode=True))
-    with k2:
-        judul_grafik("Porsi aset neto per jenis dana", label_bulan(bulan))
-        d = kunci[(kunci.komponen == "Aset Neto") & (kunci.bulan == bulan)].groupby("jenis").nilai_T.sum()
-        fig = go.Figure(go.Pie(labels=d.index, values=d.values, hole=0.62, sort=False,
-                               marker=dict(colors=[WARNA_JENIS[j] for j in d.index]),
-                               textinfo="percent", hovertemplate="%{label}: Rp%{value:,.1f} T<extra></extra>"))
-        fig.add_annotation(text=f"<b>Rp{angka(d.sum(), 0)} T</b><br>aset neto", showarrow=False,
-                           font=dict(size=14, color=ARANG))
-        tampil(rapikan(fig, 340))
+    judul_grafik("Aset neto per bulan, per jenis dana",
+                 f"Rp triliun · persentase di judul = porsi pada {label_bulan(bulan)}")
+    d = seri_neto(kunci)
+    d = d[d.jenis.isin(JENIS_DANA)]
+    akhir_d = d[d.bulan == bulan].set_index("jenis").nilai_T
+    judul = {j: f"{j} ({angka(akhir_d[j] / akhir_d.sum() * 100)}%)" for j in JENIS_DANA}
+    panel_per_kategori(d, "jenis", JENIS_DANA, "nilai_T", URUTAN_LABEL, judul, "%{x}: Rp%{y:,.1f} T")
+
+
+def kartu_ringkasan(items):
+    cols = st.columns(2)
+    for i, (jd, isi) in enumerate(items):
+        cols[i % 2].markdown(f'<div class="insight"><div class="jd">{jd}</div><p>{isi}</p></div>',
+                             unsafe_allow_html=True)
 
 
 def render_portofolio(D, bulan, jenis, awal):
@@ -744,7 +798,7 @@ def render_aset_neto(D, bulan, jenis, awal):
 
 def render_kinerja(D, bulan, awal):
     nas = D["nas"]
-    judul_grafik("ROI kumulatif tahun berjalan", "Persen · garis putus-putus = gabungan seluruh jenis dana")
+    judul_grafik("ROI per bulan pelaporan", "Persen · garis putus-putus = gabungan seluruh jenis dana")
     d = nas[nas.rasio.isin(["ROI Realisasi", "ROI Realisasi+Unrealisasi"])].copy()
     d["periode"] = d.bulan.map(label_axis)
     fig = px.line(d, x="periode", y="nilai", color="jenis", facet_col="rasio", markers=True,
@@ -774,12 +828,12 @@ def render_kinerja(D, bulan, awal):
         fig = px.line(r, x="periode", y="nilai", color="jenis", markers=True, color_discrete_map=WARNA_JENIS,
                       line_dash="jenis", line_dash_map={"Semua": "dash", "DKPPMP": "solid", "DKPPIP": "solid",
                                                         "DPLK": "solid"}, labels={"nilai": "%"})
-        fig.update_yaxes(range=[94, 100])
+        fig.update_yaxes(range=[r.nilai.min() - 1, r.nilai.max() + 1])
         tampil(rapikan(fig, 360, periode=True))
     with st.expander("Catatan metodologi dan kualitas data"):
         st.markdown(
             "- Rasio dihitung **tertimbang** (jumlah pembilang dibagi jumlah penyebut), bukan rata-rata rasio antar baris.\n"
-            "- Nilai ROA dan ROI tampak **kumulatif tahun berjalan** (naik tiap bulan) dan belum disetahunkan.\n"
+            "- ROI realisasi naik terus tiap bulan sehingga tampak **kumulatif tahun berjalan**. ROA dan ROI realisasi+unrealisasi naik-turun; definisi periodenya perlu dikonfirmasi ke kamus data.\n"
             "- Baris kode `DAPEN` pada file rasio tidak konsisten dengan jumlah ketiga jenis dana, sehingga dibuang; "
             "gabungan (\"Semua\") dihitung dari DKPPMP + DKPPIP + DPLK.\n"
             "- Baris dengan penyebut kosong atau nol dikeluarkan dari perhitungan.\n"
@@ -884,7 +938,7 @@ def render_jatim(D, bulan, awal):
         sel = r["Jawa Timur"] - r["Nasional"]
         kpi("ROI realisasi+unrealisasi", f"{angka(r['Jawa Timur'], 2)}%",
             f"{sg(sel, 2)} poin vs nasional ({angka(r['Nasional'], 2)}%)", arah_delta(sel, 0.005),
-            "Kumulatif tahun berjalan")
+            "Posisi bulan pelaporan")
     st.write("")
     c1, c2 = st.columns(2)
     with c1:
@@ -914,7 +968,7 @@ def render_jatim(D, bulan, awal):
         fig.update_yaxes(title_text=None)
         tampil(rapikan(fig, 340))
 
-    judul_grafik("Kinerja Jawa Timur dibandingkan nasional", "ROA dan ROI kumulatif tahun berjalan (%)")
+    judul_grafik("Kinerja Jawa Timur dibandingkan nasional", "ROA dan ROI per bulan pelaporan (%)")
     d = jt_na[jt_na.rasio.isin(["ROA", "ROI Realisasi", "ROI Realisasi+Unrealisasi"])].copy()
     d["periode"] = d.bulan.map(label_axis)
     fig = px.line(d, x="periode", y="nilai", color="wilayah", facet_col="rasio", markers=True,
@@ -927,67 +981,67 @@ def render_jatim(D, bulan, awal):
     tampil(rapikan(fig, 360, facet=True))
 
 
-def render_lkm(filt=None):
-    """Bagian LKM. Data dan analisis dibaca dari file Excel melalui lkm_section.py.
-    Komponen tampilan dari app.py diteruskan agar gaya visual LKM tetap konsisten."""
+def render_lkm():
+    """Bagian LKM. Seluruh logika ada di lkm_section.py (data: file Excel LKM di folder data/).
+    Fungsi tampilan dan palet dari file ini diteruskan agar gaya grafiknya seragam dengan bagian Dana Pensiun."""
     ui = SimpleNamespace(
         kpi=kpi, judul_grafik=judul_grafik, seksi=seksi, tampil=tampil, rapikan=rapikan,
-        angka=angka, sg=sg, arah_delta=arah_delta, peta_warna=peta_warna, muat_geo=muat_geo,
+        angka=angka, sg=sg, kartu_ringkasan=kartu_ringkasan, panel=panel_per_kategori,
+        render_data=render_data, arah_delta=arah_delta, peta_warna=peta_warna, muat_geo=muat_geo,
         MERAH=MERAH, MERAH_TUA=MERAH_TUA, MERAH_TERANG=MERAH_TERANG, MERAH_MUDA=MERAH_MUDA,
         ARANG=ARANG, ABU=ABU, ABU_MUDA=ABU_MUDA, EMAS=EMAS, HIJAU=HIJAU,
         WARNA_INSTR=WARNA_INSTR, SKALA_URUT=SKALA_URUT, SKALA_DIV=SKALA_DIV, ABU_PETA=ABU_PETA)
-    lkm_section.render(ui, DATA_DIR, filt)
+    lkm_section.render(ui, DATA_DIR, FILTER_LKM)
 
 
 # =====================================================================
 # 7. HALAMAN UTAMA
 # =====================================================================
 pasang_css()
-DATA = muat_semua()
-BULAN_LIST = sorted(DATA["kunci"].bulan.unique())
-AWAL, AKHIR = BULAN_LIST[0], BULAN_LIST[-1]
-TAHUN_TUNGGAL = len({b[:4] for b in BULAN_LIST}) == 1
-URUTAN_LABEL = [label_axis(b) for b in BULAN_LIST]
-
-hero(f"Periode data: {label_bulan(AWAL)} - {label_bulan(AKHIR)}")
+kepala_halaman = st.container()
 
 with st.sidebar:
-    ojk_logo = uri_aset("ojk", tinggi=120, crop=True)
-    if ojk_logo:
-        st.markdown(f'<img src="{ojk_logo}" style="height:38px;margin-bottom:6px"/>', unsafe_allow_html=True)
-    st.markdown("### Filter Dana Pensiun")
-    jenis_pilih = st.selectbox("Jenis dana pensiun", ["Semua"] + JENIS_DANA, format_func=lambda j: NAMA_JENIS[j])
-    bulan_pilih = st.select_slider("Bulan acuan", options=BULAN_LIST, value=AKHIR, format_func=label_bulan)
-    st.caption("Filter Dana Pensiun berlaku untuk tab Dana Pensiun: kartu indikator, peta, dan sebagian grafik. "
-               "Grafik tren menampilkan semua jenis dana sekaligus.")
-    st.markdown("---")
-    st.markdown("### Filter LKM")
-    FILTER_LKM = lkm_section.filter_sidebar(DATA_DIR)
-    st.markdown("---")
-    st.markdown("**Penyusun**")
+    sektor = st.radio("Sektor", ["Dana Pensiun", "LKM"])
+    if sektor == "Dana Pensiun":
+        DATA = muat_semua()
+        BULAN_LIST = pilih_bulan(sorted(DATA["kunci"].bulan.unique()), "dp")
+        jenis_pilih = st.selectbox("Jenis dana pensiun", ["Semua"] + JENIS_DANA)
+        st.caption("Jenis dana tidak memengaruhi grafik yang membandingkan semua jenis.")
+    else:
+        FILTER_LKM = lkm_section.filter_sidebar(DATA_DIR, pilih_bulan)
+        BULAN_LIST = FILTER_LKM["bulan_list"] if FILTER_LKM else []
+    st.divider()
     for p in PENYUSUN:
         st.caption(p)
-    st.markdown("---")
-    st.caption("Sumber: Portal Data OJK. Angka dalam Rp triliun kecuali dinyatakan lain.")
 
-tab_dp, tab_lkm = st.tabs(["Dana Pensiun", "LKM"])
-with tab_dp:
-    t1, t2, t3, t4, t5, t6 = st.tabs(["Ringkasan", "Portofolio Investasi", "Aset Neto", "Kinerja",
-                                      "Wilayah & Entitas", "Fokus Jawa Timur"])
+if BULAN_LIST:
+    with kepala_halaman:
+        hero(f"Periode data {sektor}: {label_bulan(BULAN_LIST[0])} - {label_bulan(BULAN_LIST[-1])}")
+    konteks(sektor, BULAN_LIST)
+
+if sektor == "Dana Pensiun":
+    DATA = {k: v[v.bulan.isin(BULAN_LIST)] for k, v in DATA.items()}
+    AWAL, AKHIR = BULAN_LIST[0], BULAN_LIST[-1]
+    TAHUN_TUNGGAL = len({b[:4] for b in BULAN_LIST}) == 1
+    URUTAN_LABEL = [label_axis(b) for b in BULAN_LIST]
+    t1, t2, t3, t4, t5, t6, t7 = st.tabs(["Ringkasan", "Portofolio Investasi", "Aset Neto", "Kinerja",
+                                          "Wilayah & Entitas", "Fokus Jawa Timur", "Data"])
     with t1:
-        render_ringkasan(DATA, bulan_pilih, jenis_pilih, AWAL, AKHIR)
+        render_ringkasan(DATA, AKHIR, jenis_pilih, AWAL, AKHIR)
     with t2:
-        render_portofolio(DATA, bulan_pilih, jenis_pilih, AWAL)
+        render_portofolio(DATA, AKHIR, jenis_pilih, AWAL)
     with t3:
-        render_aset_neto(DATA, bulan_pilih, jenis_pilih, AWAL)
+        render_aset_neto(DATA, AKHIR, jenis_pilih, AWAL)
     with t4:
-        render_kinerja(DATA, bulan_pilih, AWAL)
+        render_kinerja(DATA, AKHIR, AWAL)
     with t5:
-        render_wilayah(DATA, bulan_pilih, jenis_pilih, AWAL)
+        render_wilayah(DATA, AKHIR, jenis_pilih, AWAL)
     with t6:
-        render_jatim(DATA, bulan_pilih, AWAL)
-with tab_lkm:
-    render_lkm(FILTER_LKM)
+        render_jatim(DATA, AKHIR, AWAL)
+    with t7:
+        render_data(sektor)
+else:
+    render_lkm()
 
-st.markdown(f'<div class="foot">{INSTANSI}<br>Data: Portal Data OJK (Dana Pensiun Konvensional). '
+st.markdown(f'<div class="foot">{INSTANSI}<br>Data: Portal Data OJK (Dana Pensiun Konvensional dan LKM Konvensional). '
             f'Dashboard ini bersifat analisis deskriptif untuk keperluan akademik.</div>', unsafe_allow_html=True)

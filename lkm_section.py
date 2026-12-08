@@ -274,7 +274,8 @@ def temuan(ui, N, P, awal, akhir, prov=JATIM):
                 f"menjadi {rp(ui, N.shu[akhir], 2)} ({lab(akhir)}). BOPO {A(N.bopo[awal])}% menjadi "
                 f"{A(N.bopo[akhir])}%. Baca catatan kualitas data sebelum menafsirkan."))
     out.append(("Kualitas pinjaman (proksi)",
-                f"Penyisihan penghapusan pinjaman terhadap pinjaman kepada masyarakat naik dari "
+                f"Penyisihan penghapusan pinjaman terhadap pinjaman kepada masyarakat "
+                f"{'naik' if N.ckpn_pinjaman[akhir] > N.ckpn_pinjaman[awal] else 'turun'} dari "
                 f"{A(N.ckpn_pinjaman[awal], 2)}% menjadi {A(N.ckpn_pinjaman[akhir], 2)}%. Beban penyisihan menyerap "
                 f"{A(N.ckpn_pend[akhir])}% pendapatan operasional ({A(N.ckpn_pend[awal])}% pada {lab(awal)}). "
                 f"Rasio NPL tidak tersedia di data."))
@@ -395,45 +396,22 @@ def render_ringkasan(ui, D, bulan, awal, akhir, urutan, prov=JATIM):
         ui.kpi("LKM izin aktif", f"{int(N.entitas[bulan])}", f"{dn:+d} sejak {lab_penuh(awal)}" if dn else "Tidak berubah",
                ui.arah_delta(dn), lab_penuh(bulan))
 
-    ui.seksi("Temuan utama")
+    ui.seksi("Ringkasan")
     st.caption(f"Periode {lab_penuh(awal)} - {lab_penuh(akhir)}, seluruh LKM konvensional. "
                "Semua angka dihitung otomatis dari data.")
-    items = temuan(ui, N, P, awal, akhir, prov)
-    for mulai in (0, 3):
-        baris = items[mulai:mulai + 3]
-        if not baris:
-            continue
-        cols = st.columns(3)
-        for col, (i, (jd, isi)) in zip(cols, enumerate(baris, start=mulai + 1)):
-            col.markdown(f'<div class="insight"><span class="no">{i}</span><span class="jd">{jd}</span>'
-                         f'<p>{isi}</p></div>', unsafe_allow_html=True)
-        st.write("")
+    ui.kartu_ringkasan(temuan(ui, N, P, awal, akhir, prov))
 
     top = top_grup(P, akhir, "aset", 5)
-    warna = dict(zip(top + ["Lainnya"], ui.WARNA_INSTR[:6]))
-    k1, k2 = st.columns([3, 2])
-    with k1:
-        ui.judul_grafik("Total aset per bulan", "Rp miliar, per provinsi (5 terbesar + lainnya)")
-        d = P.assign(grup=np.where(P.provinsi.isin(top), P.provinsi, "Lainnya")) \
-            .groupby(["bulan", "grup"], as_index=False).aset.sum(min_count=1)
-        d["periode"] = d.bulan.map(lab)
-        fig = px.bar(d, x="periode", y="aset", color="grup", color_discrete_map=warna,
-                     category_orders={"grup": top + ["Lainnya"]}, labels={"aset": "Rp miliar"})
-        fig.update_traces(hovertemplate="%{x}<br>%{fullData.name}: Rp%{y:,.1f} M<extra></extra>")
-        fig.update_xaxes(categoryorder="array", categoryarray=urutan)
-        ui.tampil(ui.rapikan(fig, 340))
-    with k2:
-        ui.judul_grafik("Porsi aset per provinsi", lab_penuh(bulan))
-        db = P[P.bulan == bulan].dropna(subset=["aset"])
-        tb = db.nlargest(5, "aset").provinsi.tolist()
-        s = db.assign(grup=np.where(db.provinsi.isin(tb), db.provinsi, "Lainnya")).groupby("grup").aset.sum()
-        s = s.reindex(tb + (["Lainnya"] if "Lainnya" in s.index else []))
-        fig = go.Figure(go.Pie(labels=s.index, values=s.values, hole=0.62, sort=False,
-                               marker=dict(colors=ui.WARNA_INSTR[:len(s)]), textinfo="percent",
-                               hovertemplate="%{label}: Rp%{value:,.1f} M<extra></extra>"))
-        fig.add_annotation(text=f"<b>Rp{A(s.sum(), 0)} M</b><br>total aset", showarrow=False,
-                           font=dict(size=14, color=ui.ARANG))
-        ui.tampil(ui.rapikan(fig, 340))
+    kat = top + ["Lainnya"]
+    d = P.assign(grup=np.where(P.provinsi.isin(top), P.provinsi, "Lainnya")) \
+        .groupby(["bulan", "grup"], as_index=False).aset.sum(min_count=1)
+    d["periode"] = d.bulan.map(lab)
+    s = d[d.bulan == akhir].set_index("grup").aset
+    judul = {g: f"{g} ({A(s.get(g, 0) / s.sum() * 100)}%)" for g in kat}
+    ui.judul_grafik("Total aset per bulan, per provinsi",
+                    f"Rp miliar · 5 terbesar + lainnya · persentase = porsi pada {lab_penuh(akhir)}")
+    for mulai in (0, 3):
+        ui.panel(d, "grup", kat[mulai:mulai + 3], "aset", urutan, judul, "%{x}: Rp%{y:,.1f} M", d.aset.max())
 
 
 def render_neraca(ui, D, bulan, awal, urutan):
@@ -578,7 +556,7 @@ def render_kinerja(ui, D, bulan, urutan):
         ui.tampil(ui.rapikan(fig, 340))
 
     with st.expander("Catatan metodologi dan kualitas data (dihitung otomatis)"):
-        st.markdown("\n".join(f"- {t}" for t in cek_kualitas(ui, N, P, info)))
+        st.markdown("\n".join(f"- {t}" for t in cek_kualitas(ui, D["penuh"]["N"], D["penuh"]["P"], info)))
 
 
 def render_wilayah(ui, D, bulan, awal, urutan, G, prov=JATIM):
@@ -614,8 +592,8 @@ def render_wilayah(ui, D, bulan, awal, urutan, G, prov=JATIM):
                           plot_bgcolor="rgba(0,0,0,0)", font=dict(color=ui.ARANG), separators=",.",
                           hoverlabel=dict(bgcolor="white", font_size=12))
         ui.tampil(fig)
-        st.caption("Provinsi abu-abu tidak memiliki LKM pada data (atau tidak melapor pada bulan ini). LKM hanya ada di "
-                   "13 provinsi. Pada provinsi dengan 1-2 LKM, rasio mudah ekstrem; lihat jumlah LKM di tooltip.")
+        st.caption("Provinsi abu-abu tidak memiliki LKM pada data (atau tidak melapor pada bulan ini). LKM tercatat di "
+                   f"{P.provinsi.nunique()} provinsi. Pada provinsi dengan 1-2 LKM, rasio mudah ekstrem; lihat jumlah LKM di tooltip.")
 
     c1, c2 = st.columns(2)
     with c1:
@@ -677,7 +655,7 @@ def render_klaster(ui, D, akhir, G):
     ui.seksi("Klaster provinsi (K-Means)")
     st.caption(f"Data {lab_penuh(akhir)} · {len(data)} provinsi · fitur: {', '.join(LABEL_FITUR[f] for f in FITUR)} · "
                f"transformasi log1p lalu StandardScaler · k = {k}. Klaster diurutkan dari rata-rata aset terbesar. "
-               f"Analisis ini memakai bulan terakhir dan tidak mengikuti filter bulan.")
+               f"Analisis ini memakai bulan data terakhir dan tidak mengikuti centang bulan.")
     if hasil["dikecualikan"]:
         st.info("Dikecualikan dari klaster: " + "; ".join(f"**{p}** ({a})" for p, a in hasil["dikecualikan"].items()))
 
@@ -762,7 +740,7 @@ def render_provinsi(ui, D, bulan, awal, urutan, prov=JATIM):
     kosong = [lab_penuh(m) for m in dict.fromkeys([bulan, awal]) if m not in J.index or pd.isna(J.aset.get(m))]
     if J.empty or kosong:
         st.warning(f"{prov} tidak memiliki data pada {' dan '.join(kosong) or 'periode ini'}. "
-                   f"Pilih bulan atau provinsi lain di sidebar.")
+                   f"Centang bulan atau pilih provinsi lain di sidebar.")
         return
     pa = P[P.bulan == bulan].dropna(subset=["aset"])
     j, n = J.loc[bulan], NP.loc[bulan]
@@ -835,11 +813,12 @@ def render_provinsi(ui, D, bulan, awal, urutan, prov=JATIM):
             st.caption(f"Pinjaman/simpanan {A(j.ldr, 0)}%: pinjaman lebih kecil dari simpanan.")
 
     try:
-        kl = hitung_klaster(P, N.index[-1])["data"]
+        akhir_data = D["penuh"]["N"].index[-1]
+        kl = hitung_klaster(D["penuh"]["P"], akhir_data)["data"]
         if prov in kl.index:
             r = int(kl.loc[prov, "klaster"])
             rekan = ", ".join(sorted(p for p in kl.index[kl.klaster == r] if p != prov)) or "tidak ada"
-            st.info(f"Pada analisis klaster {lab_penuh(N.index[-1])}, {prov} masuk **Klaster {r}** "
+            st.info(f"Pada analisis klaster {lab_penuh(akhir_data)}, {prov} masuk **Klaster {r}** "
                     f"(bersama: {rekan}).")
     except Exception:
         pass
@@ -848,50 +827,35 @@ def render_provinsi(ui, D, bulan, awal, urutan, prov=JATIM):
 # =====================================================================
 # 5. TITIK MASUK
 # =====================================================================
-def filter_sidebar(data_dir="data"):
-    """Filter LKM untuk sidebar. Dipanggil dari app.py di dalam `with st.sidebar:`.
-    Mengembalikan dict(bulan, provinsi) atau None bila data LKM tidak dapat dimuat."""
+def filter_sidebar(data_dir, pilih_bulan):
+    """Filter LKM di sidebar. Mengembalikan dict(bulan_list, provinsi) atau None bila data gagal dimuat."""
     D = muat_lkm(str(data_dir), _tanda_file(data_dir))
     if "galat" in D:
         return None
-    bl = sorted(set(D["P"].bulan) & set(D["N"].index))
-    bulan = st.select_slider("Bulan acuan LKM", options=bl, value=bl[-1], format_func=lab_penuh, key="lkm_bulan")
+    bl = pilih_bulan(sorted(set(D["P"].bulan) & set(D["N"].index)), "lkm")
     provs = sorted(D["P"].provinsi.unique())
-    prov = st.selectbox("Provinsi sorotan LKM", provs, index=provs.index(JATIM) if JATIM in provs else 0,
-                        key="lkm_provinsi")
-    st.caption("Bulan berlaku untuk kartu, neraca, peta, dan tabel LKM. Provinsi sorotan dipakai pada temuan, "
-               "grafik wilayah, dan tab Fokus Provinsi. Laba rugi dan klaster tetap menampilkan seluruh LKM "
-               "(datanya hanya nasional / mencakup semua provinsi).")
-    return dict(bulan=bulan, provinsi=prov)
+    prov = st.selectbox("Provinsi sorotan", provs, index=provs.index(JATIM) if JATIM in provs else 0)
+    st.caption("Klaster selalu memakai bulan data terakhir.")
+    return dict(bulan_list=bl, provinsi=prov)
 
 
-def render(ui, data_dir="data", filt=None):
+def render(ui, data_dir, filt):
     D = muat_lkm(str(data_dir), _tanda_file(data_dir))
     if "galat" in D:
         st.error(D["galat"])
         return
-    P, N = D["P"], D["N"]
-    bl = sorted(set(P.bulan) & set(N.index))
-    N = N.loc[bl]
-    D = dict(P=P[P.bulan.isin(bl)].copy(), N=N, info=D["info"])
-    awal, akhir = bl[0], bl[-1]
+    semua = sorted(set(D["P"].bulan) & set(D["N"].index))
+    penuh = dict(P=D["P"][D["P"].bulan.isin(semua)].copy(), N=D["N"].loc[semua], info=D["info"])
+    bl, prov = filt["bulan_list"], filt["provinsi"]
+    D = dict(P=penuh["P"][penuh["P"].bulan.isin(bl)].copy(), N=penuh["N"].loc[bl], info=D["info"], penuh=penuh)
+    awal, bulan = bl[0], bl[-1]
     urutan = [lab(b) for b in bl]
     G = ui.muat_geo()
 
-    ui.seksi("Lembaga Keuangan Mikro (LKM) Konvensional")
-    if filt:                                   # filter dari sidebar
-        bulan, prov = filt["bulan"], filt["provinsi"]
-        st.caption(f"Periode data LKM: {lab_penuh(awal)} - {lab_penuh(akhir)} · bulan acuan: {lab_penuh(bulan)} · "
-                   f"provinsi sorotan: {prov} (ubah di sidebar, bagian Filter LKM). Satuan Rp miliar (M). "
-                   "Sumber: Portal Data OJK.")
-    else:                                      # cadangan bila dipanggil tanpa filter sidebar
-        prov = JATIM
-        bulan = st.select_slider("Bulan acuan LKM", options=bl, value=akhir, format_func=lab_penuh, key="lkm_bulan")
-
-    t1, t2, t3, t4, t5, t6 = st.tabs(["Ringkasan", "Neraca & Ekuitas", "Kinerja", "Wilayah & Entitas",
-                                      "Klaster Provinsi", f"Fokus {prov}"])
+    t1, t2, t3, t4, t5, t6, t7 = st.tabs(["Ringkasan", "Neraca & Ekuitas", "Kinerja", "Wilayah & Entitas",
+                                          "Klaster Provinsi", f"Fokus {prov}", "Data"])
     with t1:
-        render_ringkasan(ui, D, bulan, awal, akhir, urutan, prov)
+        render_ringkasan(ui, D, bulan, awal, bulan, urutan, prov)
     with t2:
         render_neraca(ui, D, bulan, awal, urutan)
     with t3:
@@ -899,6 +863,8 @@ def render(ui, data_dir="data", filt=None):
     with t4:
         render_wilayah(ui, D, bulan, awal, urutan, G, prov)
     with t5:
-        render_klaster(ui, D, akhir, G)
+        render_klaster(ui, penuh, semua[-1], G)
     with t6:
         render_provinsi(ui, D, bulan, awal, urutan, prov)
+    with t7:
+        ui.render_data("LKM")
