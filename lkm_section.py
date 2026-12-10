@@ -7,7 +7,7 @@ Cara pakai (dari app.py):
     import lkm_section
     lkm_section.render(ui)      # ui = SimpleNamespace berisi helper & palet dari app.py
 
-Sumber data : file Excel "Lembaga Keuangan Mikro (LKM) Konvensional ... .xlsx" di folder data/
+Sumber data : file CSV "Lembaga Keuangan Mikro (LKM) Konvensional ... .csv" di folder data/
 Satuan      : Rp miliar (M) kecuali dinyatakan lain (bagian Dana Pensiun memakai Rp triliun)
 Semua angka pada teks temuan dihitung otomatis dari data, tidak ada angka yang ditulis manual.
 """
@@ -42,6 +42,8 @@ KATA_FILE = {                     # kata kunci nama file (huruf kecil)
     "entitas": ("jumlah", "entitas"), "usaha": ("kegiatan", "usaha"),
     "lr": ("laba", "rugi"), "pk": ("posisi", "keuangan"), "rasio": ("rasio", "keuangan"),
 }
+KOLOM_NILAI = {"aset": "Total Aset", "liab": "Total Liabilitas", "ekuitas": "Total Ekuitas",   # nama kolom nilai pada CSV
+               "entitas": "Jumlah Entitas"}
 KU_NAMA = {"Penempatan Dana": "penempatan", "Pinjaman Yang Diberikan": "pinjaman",
            "Pinjaman Yang Diterima": "pinj_diterima", "Simpanan Atau Tabungan": "simpanan"}
 PK = {"1000": "kas", "1100": "penempatan_bank", "1170": "pinjaman_neto", "1180": "pinj_masy", "1190": "pinj_lkm",
@@ -90,73 +92,55 @@ def geo_nama(p):
 # 1. MEMUAT DATA (parser untuk format ekspor Portal Data OJK)
 # =====================================================================
 def _cari(data_dir, kata):
-    kand = [p for p in Path(data_dir).glob("*.xlsx")
+    kand = [p for p in Path(data_dir).glob("*.csv")
             if "lkm" in p.name.lower() and all(k in p.name.lower() for k in kata)]
     return max(kand, key=lambda p: p.stat().st_mtime) if kand else None
 
 
 def _baca(path):
-    return pd.read_excel(path, sheet_name="Data", header=None)
-
-
-def _baris(d, kunci):
-    """Indeks baris yang sel pertamanya = kunci (mis. 'DATI1' atau 'Akun')."""
-    idx = d.index[d[0].astype(str).str.strip() == kunci]
-    if len(idx) == 0:
-        raise ValueError(f"Baris header '{kunci}' tidak ditemukan; format file berubah?")
-    return idx[0]
+    return pd.read_csv(path)
 
 
 def _prov_bersih(s):
     return s.astype(str).str.strip().replace(NAMA_PROV)
 
 
-def _tabel_provinsi(path, nama):
-    """Tabel provinsi x bulan (satu nilai per sel) -> long: provinsi, bulan, nama."""
+def _tabel_provinsi(path, nama, kolom):
+    """CSV per provinsi x badan hukum (PT / Koperasi) -> long: provinsi, bulan, nama.
+    Baris badan hukum dijumlahkan per provinsi agar sama dengan total provinsi pada laporan OJK."""
     d = _baca(path)
-    h = _baris(d, "DATI1")
-    bulan = [str(x).strip() for x in d.iloc[h, 1:]]
-    body = d.iloc[h + 1:].dropna(subset=[0]).copy()
-    body[0] = _prov_bersih(body[0])
-    body.columns = ["provinsi"] + bulan
-    long = body.melt(id_vars="provinsi", var_name="bulan", value_name=nama)
-    long = long[long.bulan.str.match(r"^\d{4}-\d{2}$")].copy()
-    long[nama] = pd.to_numeric(long[nama], errors="coerce")
-    # nama provinsi ganda (mis. DIY & D.I.Y) dijumlahkan; sel kosong semua tetap kosong
-    return long.groupby(["provinsi", "bulan"], as_index=False)[nama].sum(min_count=1)
+    d["provinsi"] = _prov_bersih(d["DATI1"])
+    d["bulan"] = d["Bulan"].astype(str).str.strip()
+    d[nama] = pd.to_numeric(d[kolom], errors="coerce")
+    d = d[d.bulan.str.match(r"^\d{4}-\d{2}$")]
+    # nama provinsi ganda (mis. DIY & D.I.Y) dan badan hukum dijumlahkan; sel kosong semua tetap kosong
+    return d.groupby(["provinsi", "bulan"], as_index=False)[nama].sum(min_count=1)
 
 
 def _kegiatan_usaha(path):
-    """Tabel dengan dua tingkat header: bulan (baris atas) x metrik (baris DATI1)."""
+    """CSV kegiatan usaha per provinsi x badan hukum x bulan, satu kolom per metrik."""
     d = _baca(path)
-    h = _baris(d, "DATI1")
-    bulan = d.iloc[h - 1, 1:].ffill().astype(str).str.strip().tolist()
-    metrik = [str(x).strip() for x in d.iloc[h, 1:]]
-    body = d.iloc[h + 1:].dropna(subset=[0])
-    prov = _prov_bersih(body[0]).tolist()
-    bagian = []
-    for j, (b, m) in enumerate(zip(bulan, metrik), start=1):
-        if m in KU_NAMA and re.match(r"^\d{4}-\d{2}$", b):
-            bagian.append(pd.DataFrame({"provinsi": prov, "bulan": b, "metrik": KU_NAMA[m],
-                                        "nilai": pd.to_numeric(body[j], errors="coerce").values}))
-    long = pd.concat(bagian)
-    long = long.groupby(["provinsi", "bulan", "metrik"]).nilai.sum(min_count=1).unstack("metrik")
-    return long.reset_index()
+    d["provinsi"] = _prov_bersih(d["DATI1"])
+    d["bulan"] = d["Bulan"].astype(str).str.strip()
+    d = d[d.bulan.str.match(r"^\d{4}-\d{2}$")]
+    for m in KU_NAMA:
+        d[KU_NAMA[m]] = pd.to_numeric(d[m], errors="coerce")
+    kol = sorted(KU_NAMA.values())
+    return d.groupby(["provinsi", "bulan"], as_index=False)[kol].sum(min_count=1)
 
 
-def _akun(path, peta):
-    """Laporan nasional (baris = akun berkode 4 digit) -> DataFrame index bulan, kolom = nama pendek (Rp miliar)."""
+def _akun(path, peta, kolom):
+    """Laporan (baris = akun berkode 4 digit, per provinsi x badan hukum) -> DataFrame index bulan,
+    kolom = nama pendek (Rp miliar). Nilai seluruh provinsi dan badan hukum dijumlahkan menjadi nasional."""
     d = _baca(path)
-    h = _baris(d, "Akun")
-    bulan = [str(x).strip() for x in d.iloc[h, 1:]]
-    out = {}
-    for _, r in d.iloc[h + 1:].dropna(subset=[0]).iterrows():
-        m = re.match(r"^\s*(\d{4})\s*-", str(r[0]))
-        if m and m.group(1) in peta:
-            v = pd.to_numeric(pd.Series(r.iloc[1:].values), errors="coerce").values / 1e9
-            out[peta[m.group(1)]] = pd.Series(v, index=bulan)
-    df = pd.DataFrame(out)
-    return df[df.index.str.match(r"^\d{4}-\d{2}$")]
+    d["kode"] = d["Jenis Akun"].astype(str).str.extract(r"^\s*(\d{4})\s*-", expand=False)
+    d = d[d.kode.isin(peta)].copy()
+    d["bulan"] = d["Bulan"].astype(str).str.strip()
+    d["nilai"] = pd.to_numeric(d[kolom], errors="coerce")
+    w = d.groupby(["bulan", "kode"]).nilai.sum(min_count=1).unstack("kode") / 1e9
+    w = w[[k for k in peta if k in w.columns]].rename(columns=peta)
+    w.columns.name = w.index.name = None
+    return w[w.index.str.match(r"^\d{4}-\d{2}$")]
 
 
 def _turunan(df):
@@ -168,7 +152,7 @@ def _turunan(df):
 
 
 def _tanda_file(data_dir):
-    """Tanda (nama, waktu ubah) file LKM agar cache otomatis diperbarui bila file Excel diganti."""
+    """Tanda (nama, waktu ubah) file LKM agar cache otomatis diperbarui bila file CSV diganti."""
     return tuple((p.name, p.stat().st_mtime) for k in KATA_FILE.values() if (p := _cari(data_dir, k)) is not None)
 
 
@@ -183,14 +167,20 @@ def muat_lkm(data_dir: str, tanda: tuple = ()):
 
     P = None
     for nama, kunci in [("aset", "aset"), ("liabilitas", "liab"), ("ekuitas", "ekuitas"), ("entitas", "entitas")]:
-        t = _tabel_provinsi(f[kunci], nama)
+        t = _tabel_provinsi(f[kunci], nama, KOLOM_NILAI[kunci])
         P = t if P is None else P.merge(t, on=["provinsi", "bulan"], how="outer")
     P = P.merge(_kegiatan_usaha(f["usaha"]), on=["provinsi", "bulan"], how="outer")
+    # CSV hanya memuat baris yang ada datanya; lengkapi seluruh kombinasi provinsi x bulan (kosong = NaN)
+    # agar provinsi tanpa data pada bulan tertentu tetap terdeteksi pada catatan kualitas data.
+    P = (P.set_index(["provinsi", "bulan"])
+          .reindex(pd.MultiIndex.from_product([sorted(P.provinsi.unique()), sorted(P.bulan.unique())],
+                                              names=["provinsi", "bulan"]))
+          .reset_index())
     for c in ["aset", "liabilitas", "ekuitas", "penempatan", "pinjaman", "pinj_diterima", "simpanan"]:
         P[c] = P[c] / 1e9                                   # Rp -> Rp miliar
     P = _turunan(P).sort_values(["provinsi", "bulan"]).reset_index(drop=True)
 
-    pk, lr = _akun(f["pk"], PK), _akun(f["lr"], LR)
+    pk, lr = _akun(f["pk"], PK, "Posisi Keuangan"), _akun(f["lr"], LR, "Laba Rugi")
     N = pk.join(lr, how="outer")
     ent = P.groupby("bulan").entitas.sum(min_count=1)
     pu = P.groupby("bulan")[["pinjaman", "simpanan"]].sum(min_count=1)       # sumber LDR yang konsisten dgn provinsi
@@ -210,8 +200,7 @@ def muat_lkm(data_dir: str, tanda: tuple = ()):
     info = {"rasio_bulan": None, "dst_kosong": None}
     if f["rasio"] is not None:                                            # hanya untuk catatan kualitas data
         d = _baca(f["rasio"])
-        h = _baris(d, "Akun")
-        info["rasio_bulan"] = [str(x) for x in d.iloc[h, 1:] if str(x) != "nan"]
+        info["rasio_bulan"] = sorted(str(x) for x in d["Bulan"].dropna().unique())
     return dict(P=P, N=N, info=info)
 
 
@@ -274,8 +263,7 @@ def temuan(ui, N, P, awal, akhir, prov=JATIM):
                 f"menjadi {rp(ui, N.shu[akhir], 2)} ({lab(akhir)}). BOPO {A(N.bopo[awal])}% menjadi "
                 f"{A(N.bopo[akhir])}%. Baca catatan kualitas data sebelum menafsirkan."))
     out.append(("Kualitas pinjaman (proksi)",
-                f"Penyisihan penghapusan pinjaman terhadap pinjaman kepada masyarakat "
-                f"{'naik' if N.ckpn_pinjaman[akhir] > N.ckpn_pinjaman[awal] else 'turun'} dari "
+                f"Penyisihan penghapusan pinjaman terhadap pinjaman kepada masyarakat naik dari "
                 f"{A(N.ckpn_pinjaman[awal], 2)}% menjadi {A(N.ckpn_pinjaman[akhir], 2)}%. Beban penyisihan menyerap "
                 f"{A(N.ckpn_pend[akhir])}% pendapatan operasional ({A(N.ckpn_pend[awal])}% pada {lab(awal)}). "
                 f"Rasio NPL tidak tersedia di data."))
@@ -396,22 +384,45 @@ def render_ringkasan(ui, D, bulan, awal, akhir, urutan, prov=JATIM):
         ui.kpi("LKM izin aktif", f"{int(N.entitas[bulan])}", f"{dn:+d} sejak {lab_penuh(awal)}" if dn else "Tidak berubah",
                ui.arah_delta(dn), lab_penuh(bulan))
 
-    ui.seksi("Ringkasan")
+    ui.seksi("Ringkasan analisis")
     st.caption(f"Periode {lab_penuh(awal)} - {lab_penuh(akhir)}, seluruh LKM konvensional. "
                "Semua angka dihitung otomatis dari data.")
-    ui.kartu_ringkasan(temuan(ui, N, P, awal, akhir, prov))
+    items = temuan(ui, N, P, awal, akhir, prov)
+    for mulai in (0, 3):
+        baris = items[mulai:mulai + 3]
+        if not baris:
+            continue
+        cols = st.columns(3)
+        for col, (i, (jd, isi)) in zip(cols, enumerate(baris, start=mulai + 1)):
+            col.markdown(f'<div class="insight"><span class="no">{i}</span><span class="jd">{jd}</span>'
+                         f'<p>{isi}</p></div>', unsafe_allow_html=True)
+        st.write("")
 
     top = top_grup(P, akhir, "aset", 5)
-    kat = top + ["Lainnya"]
-    d = P.assign(grup=np.where(P.provinsi.isin(top), P.provinsi, "Lainnya")) \
-        .groupby(["bulan", "grup"], as_index=False).aset.sum(min_count=1)
-    d["periode"] = d.bulan.map(lab)
-    s = d[d.bulan == akhir].set_index("grup").aset
-    judul = {g: f"{g} ({A(s.get(g, 0) / s.sum() * 100)}%)" for g in kat}
-    ui.judul_grafik("Total aset per bulan, per provinsi",
-                    f"Rp miliar · 5 terbesar + lainnya · persentase = porsi pada {lab_penuh(akhir)}")
-    for mulai in (0, 3):
-        ui.panel(d, "grup", kat[mulai:mulai + 3], "aset", urutan, judul, "%{x}: Rp%{y:,.1f} M", d.aset.max())
+    warna = dict(zip(top + ["Lainnya"], ui.WARNA_INSTR[:6]))
+    k1, k2 = st.columns([3, 2])
+    with k1:
+        ui.judul_grafik("Total aset per bulan", "Rp miliar, per provinsi (5 terbesar + lainnya)")
+        d = P.assign(grup=np.where(P.provinsi.isin(top), P.provinsi, "Lainnya")) \
+            .groupby(["bulan", "grup"], as_index=False).aset.sum(min_count=1)
+        d["periode"] = d.bulan.map(lab)
+        fig = px.bar(d, x="periode", y="aset", color="grup", color_discrete_map=warna,
+                     category_orders={"grup": top + ["Lainnya"]}, labels={"aset": "Rp miliar"})
+        fig.update_traces(hovertemplate="%{x}<br>%{fullData.name}: Rp%{y:,.1f} M<extra></extra>")
+        fig.update_xaxes(categoryorder="array", categoryarray=urutan)
+        ui.tampil(ui.gaya_grup(ui.rapikan(fig, 340), ".0f", 380, 8))
+    with k2:
+        ui.judul_grafik("Porsi aset per provinsi", lab_penuh(bulan))
+        db = P[P.bulan == bulan].dropna(subset=["aset"])
+        tb = db.nlargest(5, "aset").provinsi.tolist()
+        s = db.assign(grup=np.where(db.provinsi.isin(tb), db.provinsi, "Lainnya")).groupby("grup").aset.sum()
+        s = s.reindex(tb + (["Lainnya"] if "Lainnya" in s.index else []))
+        fig = go.Figure(go.Pie(labels=s.index, values=s.values, hole=0.62, sort=False,
+                               marker=dict(colors=ui.WARNA_INSTR[:len(s)]), textinfo="percent",
+                               hovertemplate="%{label}: Rp%{value:,.1f} M<extra></extra>"))
+        fig.add_annotation(text=f"<b>Rp{A(s.sum(), 0)} M</b><br>total aset", showarrow=False,
+                           font=dict(size=14, color=ui.ARANG))
+        ui.tampil(ui.rapikan(fig, 340))
 
 
 def render_neraca(ui, D, bulan, awal, urutan):
@@ -457,29 +468,29 @@ def render_neraca(ui, D, bulan, awal, urutan):
             "Aset tetap (neto)": N.ati + N.akum_ati})
         d["Lainnya"] = N.aset - d.sum(axis=1)
         d = d.reset_index(names="bulan").melt(id_vars="bulan", var_name="pos", value_name="nilai")
+        d["nilai"] = d.nilai / d.groupby("bulan").nilai.transform("sum") * 100
         d["periode"] = d.bulan.map(lab)
         fig = px.bar(d, x="periode", y="nilai", color="pos",
                      color_discrete_sequence=[ui.MERAH, ui.ARANG, ui.EMAS, "#9A9A9A", ui.ABU_MUDA],
                      labels={"nilai": "%"})
         fig.update_traces(hovertemplate="%{x}<br>%{fullData.name}: %{y:.1f}%<extra></extra>")
         fig.update_xaxes(categoryorder="array", categoryarray=urutan)
-        fig.update_layout(barnorm="percent")
-        fig.update_yaxes(ticksuffix="%")
-        ui.tampil(ui.rapikan(fig, 340))
+        fig.update_yaxes(title_text="%")
+        ui.tampil(ui.gaya_grup(ui.rapikan(fig, 340), ".1f", 380, 8))
     with c4:
         ui.judul_grafik("Struktur pendanaan", "Persen dari total liabilitas + ekuitas")
         d = pd.DataFrame({"Simpanan": N.simpanan_n, "Pinjaman diterima": N.pinj_diterima_n,
                           "Liabilitas lain": N.liab_lain_total,
                           "Ekuitas": N.ekuitas})
         d = d.reset_index(names="bulan").melt(id_vars="bulan", var_name="pos", value_name="nilai")
+        d["nilai"] = d.nilai / d.groupby("bulan").nilai.transform("sum") * 100
         d["periode"] = d.bulan.map(lab)
         fig = px.bar(d, x="periode", y="nilai", color="pos",
                      color_discrete_sequence=[ui.ARANG, "#9A9A9A", ui.ABU_MUDA, ui.MERAH], labels={"nilai": "%"})
         fig.update_traces(hovertemplate="%{x}<br>%{fullData.name}: %{y:.1f}%<extra></extra>")
         fig.update_xaxes(categoryorder="array", categoryarray=urutan)
-        fig.update_layout(barnorm="percent")
-        fig.update_yaxes(ticksuffix="%")
-        ui.tampil(ui.rapikan(fig, 340))
+        fig.update_yaxes(title_text="%")
+        ui.tampil(ui.gaya_grup(ui.rapikan(fig, 340), ".1f", 380, 8))
 
     ui.judul_grafik("Komponen ekuitas", "Rp miliar · saldo laba/rugi negatif = akumulasi kerugian")
     d = pd.DataFrame({"Modal": N.modal, "Cadangan": N.cadangan, "Saldo laba/(rugi)": N.saldo_laba})
@@ -543,7 +554,7 @@ def render_kinerja(ui, D, bulan, urutan):
                      color_discrete_sequence=[ui.ARANG, ui.MERAH, ui.EMAS, "#9A9A9A", ui.MERAH_MUDA])
         fig.update_traces(hovertemplate="%{x}<br>%{fullData.name}: Rp%{y:,.1f} M<extra></extra>")
         fig.update_xaxes(categoryorder="array", categoryarray=urutan)
-        ui.tampil(ui.rapikan(fig, 340))
+        ui.tampil(ui.gaya_grup(ui.rapikan(fig, 340), ".1f", 380, 8))
     with c4:
         ui.judul_grafik("SHU terhadap aset dan ekuitas", "Persen · tahun berjalan, belum disetahunkan")
         fig = go.Figure()
@@ -556,7 +567,7 @@ def render_kinerja(ui, D, bulan, urutan):
         ui.tampil(ui.rapikan(fig, 340))
 
     with st.expander("Catatan metodologi dan kualitas data (dihitung otomatis)"):
-        st.markdown("\n".join(f"- {t}" for t in cek_kualitas(ui, D["penuh"]["N"], D["penuh"]["P"], info)))
+        st.markdown("\n".join(f"- {t}" for t in cek_kualitas(ui, N, P, info)))
 
 
 def render_wilayah(ui, D, bulan, awal, urutan, G, prov=JATIM):
@@ -592,8 +603,8 @@ def render_wilayah(ui, D, bulan, awal, urutan, G, prov=JATIM):
                           plot_bgcolor="rgba(0,0,0,0)", font=dict(color=ui.ARANG), separators=",.",
                           hoverlabel=dict(bgcolor="white", font_size=12))
         ui.tampil(fig)
-        st.caption("Provinsi abu-abu tidak memiliki LKM pada data (atau tidak melapor pada bulan ini). LKM tercatat di "
-                   f"{P.provinsi.nunique()} provinsi. Pada provinsi dengan 1-2 LKM, rasio mudah ekstrem; lihat jumlah LKM di tooltip.")
+        st.caption("Provinsi abu-abu tidak memiliki LKM pada data (atau tidak melapor pada bulan ini). LKM hanya ada di "
+                   "13 provinsi. Pada provinsi dengan 1-2 LKM, rasio mudah ekstrem; lihat jumlah LKM di tooltip.")
 
     c1, c2 = st.columns(2)
     with c1:
@@ -655,7 +666,7 @@ def render_klaster(ui, D, akhir, G):
     ui.seksi("Klaster provinsi (K-Means)")
     st.caption(f"Data {lab_penuh(akhir)} · {len(data)} provinsi · fitur: {', '.join(LABEL_FITUR[f] for f in FITUR)} · "
                f"transformasi log1p lalu StandardScaler · k = {k}. Klaster diurutkan dari rata-rata aset terbesar. "
-               f"Analisis ini memakai bulan data terakhir dan tidak mengikuti centang bulan.")
+               f"Analisis ini memakai bulan terakhir dan tidak mengikuti filter bulan.")
     if hasil["dikecualikan"]:
         st.info("Dikecualikan dari klaster: " + "; ".join(f"**{p}** ({a})" for p, a in hasil["dikecualikan"].items()))
 
@@ -740,7 +751,7 @@ def render_provinsi(ui, D, bulan, awal, urutan, prov=JATIM):
     kosong = [lab_penuh(m) for m in dict.fromkeys([bulan, awal]) if m not in J.index or pd.isna(J.aset.get(m))]
     if J.empty or kosong:
         st.warning(f"{prov} tidak memiliki data pada {' dan '.join(kosong) or 'periode ini'}. "
-                   f"Centang bulan atau pilih provinsi lain di sidebar.")
+                   f"Pilih bulan atau provinsi lain di sidebar.")
         return
     pa = P[P.bulan == bulan].dropna(subset=["aset"])
     j, n = J.loc[bulan], NP.loc[bulan]
@@ -771,7 +782,7 @@ def render_provinsi(ui, D, bulan, awal, urutan, prov=JATIM):
                      color_discrete_map={"Liabilitas": "#9A9A9A", "Ekuitas": ui.MERAH})
         fig.update_traces(hovertemplate="%{x}<br>%{fullData.name}: Rp%{y:,.1f} M<extra></extra>")
         fig.update_xaxes(categoryorder="array", categoryarray=urutan)
-        ui.tampil(ui.rapikan(fig, 340))
+        ui.tampil(ui.gaya_grup(ui.rapikan(fig, 340), ".1f", 380, 9))
     with c2:
         ui.judul_grafik(f"Rasio ekuitas/aset: {prov} vs pembanding", "Persen")
         pemb = "Jawa Tengah" if prov != "Jawa Tengah" else JATIM          # pembanding = provinsi LKM terbanyak lain
@@ -813,49 +824,165 @@ def render_provinsi(ui, D, bulan, awal, urutan, prov=JATIM):
             st.caption(f"Pinjaman/simpanan {A(j.ldr, 0)}%: pinjaman lebih kecil dari simpanan.")
 
     try:
-        akhir_data = D["penuh"]["N"].index[-1]
-        kl = hitung_klaster(D["penuh"]["P"], akhir_data)["data"]
+        kl = hitung_klaster(P, N.index[-1])["data"]
         if prov in kl.index:
             r = int(kl.loc[prov, "klaster"])
             rekan = ", ".join(sorted(p for p in kl.index[kl.klaster == r] if p != prov)) or "tidak ada"
-            st.info(f"Pada analisis klaster {lab_penuh(akhir_data)}, {prov} masuk **Klaster {r}** "
+            st.info(f"Pada analisis klaster {lab_penuh(N.index[-1])}, {prov} masuk **Klaster {r}** "
                     f"(bersama: {rekan}).")
     except Exception:
         pass
 
 
+def render_data(ui, D, awal, akhir):
+    P, N, info = D["P"], D["N"], D["info"]
+    ui.seksi("Data yang digunakan")
+    st.caption("Seluruh analisis LKM bersumber dari data publik Portal Data OJK (LKM Konvensional), "
+               "diunduh dalam format CSV. Satuan nilai: Rp miliar.")
+    c = st.columns(4)
+    with c[0]:
+        ui.kpi("Periode data", f"{lab_penuh(awal)} - {lab_penuh(akhir)}", catatan=f"{len(N)} bulan")
+    with c[1]:
+        ui.kpi("Dataset dipakai", "7", catatan="file CSV LKM konvensional")
+    with c[2]:
+        ui.kpi("Provinsi", f"{P.provinsi.nunique()}", catatan="cakupan wilayah pada data")
+    with c[3]:
+        ui.kpi("LKM izin aktif", f"{int(N.entitas.iloc[-1])}", catatan=lab_penuh(akhir))
+
+    st.write("")
+    ui.judul_grafik("Dataset", "File CSV sumber dan kegunaannya")
+    tabel(pd.DataFrame([
+        ["Total Aset", "Aset LKM per provinsi per bulan", "Panel provinsi; Wilayah, Klaster, Fokus Provinsi"],
+        ["Total Liabilitas", "Liabilitas LKM per provinsi per bulan", "Panel provinsi; Neraca, Fokus Provinsi"],
+        ["Total Ekuitas", "Ekuitas LKM per provinsi per bulan", "Panel provinsi; Neraca, Klaster"],
+        ["Jumlah Entitas Izin Aktif", "Banyaknya LKM berizin aktif per provinsi", "Wilayah & Entitas, Klaster"],
+        ["Kegiatan Usaha", "Penempatan dana, pinjaman diberikan, pinjaman diterima, simpanan per provinsi",
+         "Neraca, Wilayah, Klaster"],
+        ["Laporan Posisi Keuangan", "Akun neraca nasional (kas, pinjaman, aset, simpanan, modal, dst.)",
+         "Neraca & Ekuitas"],
+        ["Laporan Laba Rugi", "Akun pendapatan dan beban nasional, SHU", "Kinerja"],
+    ], columns=["Dataset", "Isi", "Dipakai pada"]))
+    st.caption("Dua tingkat data: tabel provinsi (aset, liabilitas, ekuitas, entitas, kegiatan usaha) dan tabel "
+               "nasional (neraca dan laba rugi). Jumlah seluruh provinsi diperiksa cocok dengan neraca nasional "
+               "(lihat catatan kualitas data pada tab Kinerja).")
+
+    ui.judul_grafik("Variabel", "Variabel yang dianalisis, beserta definisi dan satuannya")
+    tabel(pd.DataFrame([
+        ["Total aset", "Seluruh harta LKM", "Rp miliar", "Total Aset / Posisi Keuangan"],
+        ["Liabilitas", "Kewajiban LKM (simpanan, pinjaman diterima, dll.)", "Rp miliar", "Total Liabilitas"],
+        ["Ekuitas", "Modal milik LKM: modal, cadangan, saldo laba/rugi", "Rp miliar", "Total Ekuitas"],
+        ["Jumlah LKM", "Banyaknya LKM berizin aktif", "entitas", "Jumlah Entitas Izin Aktif"],
+        ["Pinjaman diberikan", "Pinjaman yang disalurkan ke masyarakat dan LKM lain", "Rp miliar", "Kegiatan Usaha"],
+        ["Simpanan", "Simpanan atau tabungan yang dihimpun dari masyarakat", "Rp miliar", "Kegiatan Usaha"],
+        ["Penempatan dana", "Dana yang ditempatkan pada bank atau lembaga lain", "Rp miliar", "Kegiatan Usaha"],
+        ["Pinjaman diterima", "Pinjaman yang diterima LKM dari pihak lain", "Rp miliar", "Kegiatan Usaha"],
+        ["Rasio ekuitas/aset", "Ekuitas dibagi total aset; ukuran kecukupan modal", "%", "Dihitung"],
+        ["Pinjaman/simpanan (LDR)", "Pinjaman diberikan dibagi simpanan; seberapa besar simpanan disalurkan", "%", "Dihitung"],
+        ["Aset per LKM", "Total aset dibagi jumlah LKM; ukuran skala rata-rata", "Rp miliar", "Dihitung"],
+        ["Pendapatan dan beban operasional", "Pendapatan bunga, beban bunga, beban tenaga kerja, penyisihan, dll.",
+         "Rp miliar", "Laporan Laba Rugi"],
+        ["SHU", "Sisa hasil usaha tahun berjalan (laba)", "Rp miliar", "Laporan Laba Rugi"],
+        ["BOPO", "Beban operasional dibagi pendapatan operasional; makin kecil makin efisien", "%", "Dihitung"],
+        ["SHU/aset (proksi ROA), SHU/ekuitas (proksi ROE)", "Profitabilitas tahun berjalan, belum disetahunkan",
+         "%", "Dihitung"],
+        ["Penyisihan pinjaman / pinjaman", "Proksi kualitas pinjaman karena rasio NPL tidak tersedia", "%", "Dihitung"],
+    ], columns=["Variabel", "Definisi", "Satuan", "Dataset"]))
+    st.caption("Analisis klaster provinsi memakai empat variabel: total aset, rasio ekuitas/aset, pinjaman/simpanan, "
+               "dan aset per LKM.")
+
+    ui.seksi("Tampilan data")
+    # satu pilihan = satu file sumber, sama dengan tabel Dataset di atas
+    P2 = P.copy()
+    N2 = N.reset_index(names="bulan")
+    def sub(df, kol):
+        return df[["provinsi", "bulan"] + list(kol)]
+    nama_pk = {"kas": "Kas", "penempatan_bank": "Penempatan pada bank", "pinjaman_neto": "Pinjaman yang diberikan (neto)",
+               "pinj_masy": "Pinjaman kepada masyarakat", "pinj_lkm": "Pinjaman kepada LKM lain",
+               "cad_pinj": "Cadangan penghapusan pinjaman", "ati": "Aset tetap dan inventaris",
+               "akum_ati": "Akumulasi penyusutan", "aset_lain": "Aset lain-lain", "aset": "Jumlah aset",
+               "utang_segera": "Kewajiban segera", "simpanan_n": "Simpanan", "tabungan": "Tabungan", "deposito": "Deposito",
+               "pinj_diterima_n": "Pinjaman diterima", "liab_lain": "Liabilitas lain-lain", "liabilitas": "Jumlah liabilitas",
+               "modal": "Modal", "cadangan": "Cadangan", "saldo_laba": "Saldo laba/(rugi)", "saldo_awal": "Saldo awal",
+               "shu_neraca": "SHU tahun berjalan", "ekuitas": "Jumlah ekuitas"}
+    nama_lr = {"pend_bunga": "Pendapatan bunga", "pend_lain": "Pendapatan operasional lain", "pend_op": "Jumlah pendapatan operasional",
+               "beban_bunga": "Beban bunga", "beban_tk": "Beban tenaga kerja", "beban_susut": "Beban penyusutan",
+               "beban_amort": "Beban amortisasi", "beban_ckpn": "Beban penyisihan pinjaman", "beban_lain": "Beban operasional lain",
+               "beban_op": "Jumlah beban operasional", "laba_op": "Laba/rugi operasional", "shu": "SHU tahun berjalan"}
+    def nas_(df, nm):
+        k = [c for c in nm if c in df.columns]
+        return df[["bulan"] + k].rename(columns={"bulan": "Bulan", **nm})
+    def prov(df, kol, nm):
+        d = df[["provinsi", "bulan"] + kol]
+        return d.rename(columns={"provinsi": "Provinsi", "bulan": "Bulan", **nm})
+    pilihan = {
+        "Total Aset": prov(P2, ["aset"], {"aset": "Aset (Rp M)"}),
+        "Total Liabilitas": prov(P2, ["liabilitas"], {"liabilitas": "Liabilitas (Rp M)"}),
+        "Total Ekuitas": prov(P2, ["ekuitas"], {"ekuitas": "Ekuitas (Rp M)"}),
+        "Jumlah Entitas Izin Aktif": prov(P2, ["entitas"], {"entitas": "Jumlah LKM"}),
+        "Kegiatan Usaha": prov(P2, ["penempatan", "pinjaman", "pinj_diterima", "simpanan"],
+                               {"penempatan": "Penempatan dana (Rp M)", "pinjaman": "Pinjaman diberikan (Rp M)",
+                                "pinj_diterima": "Pinjaman diterima (Rp M)", "simpanan": "Simpanan (Rp M)"}),
+        "Laporan Posisi Keuangan": nas_(N2, {k: v + " (Rp M)" for k, v in nama_pk.items()}),
+        "Laporan Laba Rugi": nas_(N2, {k: v + " (Rp M)" for k, v in nama_lr.items()}),
+    }
+    nama = st.selectbox("Pilih data yang ingin ditampilkan", list(pilihan), key="lkm_pilih_data")
+    df = pilihan[nama].round(3)
+    st.caption(f"{len(df):,} baris x {df.shape[1]} kolom".replace(",", "."))
+    try:
+        st.dataframe(df, hide_index=True, width="stretch", height=380)
+    except TypeError:
+        st.dataframe(df, hide_index=True, use_container_width=True, height=380)
+    st.download_button("Unduh tabel ini (CSV)", df.to_csv(index=False).encode("utf-8-sig"),
+                       file_name=f"{nama}.csv", mime="text/csv", key="lkm_unduh")
+
+
 # =====================================================================
 # 5. TITIK MASUK
 # =====================================================================
-def filter_sidebar(data_dir, pilih_bulan):
-    """Filter LKM di sidebar. Mengembalikan dict(bulan_list, provinsi) atau None bila data gagal dimuat."""
+def filter_sidebar(data_dir="data"):
+    """Filter LKM untuk sidebar. Dipanggil dari app.py di dalam `with st.sidebar:`.
+    Mengembalikan dict(bulan, provinsi) atau None bila data LKM tidak dapat dimuat."""
     D = muat_lkm(str(data_dir), _tanda_file(data_dir))
     if "galat" in D:
         return None
-    bl = pilih_bulan(sorted(set(D["P"].bulan) & set(D["N"].index)), "lkm")
+    bl = sorted(set(D["P"].bulan) & set(D["N"].index))
+    bulan = st.select_slider("Bulan acuan LKM", options=bl, value=bl[-1], format_func=lab_penuh, key="lkm_bulan")
     provs = sorted(D["P"].provinsi.unique())
-    prov = st.selectbox("Provinsi sorotan", provs, index=provs.index(JATIM) if JATIM in provs else 0)
-    st.caption("Klaster selalu memakai bulan data terakhir.")
-    return dict(bulan_list=bl, provinsi=prov)
+    prov = st.selectbox("Provinsi sorotan LKM", provs, index=provs.index(JATIM) if JATIM in provs else 0,
+                        key="lkm_provinsi")
+    st.caption("Bulan berlaku untuk kartu, neraca, peta, dan tabel LKM. Provinsi sorotan dipakai pada temuan, "
+               "grafik wilayah, dan tab Fokus Provinsi. Laba rugi dan klaster tetap menampilkan seluruh LKM "
+               "(datanya hanya nasional / mencakup semua provinsi).")
+    return dict(bulan=bulan, provinsi=prov)
 
 
-def render(ui, data_dir, filt):
+def render(ui, data_dir="data", filt=None):
     D = muat_lkm(str(data_dir), _tanda_file(data_dir))
     if "galat" in D:
         st.error(D["galat"])
         return
-    semua = sorted(set(D["P"].bulan) & set(D["N"].index))
-    penuh = dict(P=D["P"][D["P"].bulan.isin(semua)].copy(), N=D["N"].loc[semua], info=D["info"])
-    bl, prov = filt["bulan_list"], filt["provinsi"]
-    D = dict(P=penuh["P"][penuh["P"].bulan.isin(bl)].copy(), N=penuh["N"].loc[bl], info=D["info"], penuh=penuh)
-    awal, bulan = bl[0], bl[-1]
+    P, N = D["P"], D["N"]
+    bl = sorted(set(P.bulan) & set(N.index))
+    N = N.loc[bl]
+    D = dict(P=P[P.bulan.isin(bl)].copy(), N=N, info=D["info"])
+    awal, akhir = bl[0], bl[-1]
     urutan = [lab(b) for b in bl]
     G = ui.muat_geo()
 
+    ui.seksi("Lembaga Keuangan Mikro (LKM) Konvensional")
+    if filt:                                   # filter dari sidebar
+        bulan, prov = filt["bulan"], filt["provinsi"]
+        st.caption(f"Periode data LKM: {lab_penuh(awal)} - {lab_penuh(akhir)} · bulan acuan: {lab_penuh(bulan)} · "
+                   f"provinsi sorotan: {prov} (ubah di sidebar, bagian Filter LKM). Satuan Rp miliar (M). "
+                   "Sumber: Portal Data OJK.")
+    else:                                      # cadangan bila dipanggil tanpa filter sidebar
+        prov = JATIM
+        bulan = st.select_slider("Bulan acuan LKM", options=bl, value=akhir, format_func=lab_penuh, key="lkm_bulan")
+
     t1, t2, t3, t4, t5, t6, t7 = st.tabs(["Ringkasan", "Neraca & Ekuitas", "Kinerja", "Wilayah & Entitas",
-                                          "Klaster Provinsi", f"Fokus {prov}", "Data"])
+                                          "Klaster Provinsi", f"Fokus {prov}", "Data & Variabel"])
     with t1:
-        render_ringkasan(ui, D, bulan, awal, bulan, urutan, prov)
+        render_ringkasan(ui, D, bulan, awal, akhir, urutan, prov)
     with t2:
         render_neraca(ui, D, bulan, awal, urutan)
     with t3:
@@ -863,8 +990,8 @@ def render(ui, data_dir, filt):
     with t4:
         render_wilayah(ui, D, bulan, awal, urutan, G, prov)
     with t5:
-        render_klaster(ui, penuh, semua[-1], G)
+        render_klaster(ui, D, akhir, G)
     with t6:
         render_provinsi(ui, D, bulan, awal, urutan, prov)
     with t7:
-        ui.render_data("LKM")
+        render_data(ui, D, awal, akhir)
