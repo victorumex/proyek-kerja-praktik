@@ -77,6 +77,18 @@ def label_bulan(b):
     return f"{BLN[b[-2:]]} {b[:4]}"
 
 
+def pilih_bulan(opsi, prefix):
+    """Kotak centang bulan (semua tercentang di awal). Mengembalikan bulan yang dicentang, berurutan.
+    Minimal dua bulan agar perubahan antar bulan bisa dihitung; bila kurang, bagian terkait menampilkan peringatan."""
+    st.markdown("**Bulan**")
+    kolom = st.columns(2)
+    pilih = [b for i, b in enumerate(opsi)
+             if kolom[i % 2].checkbox(label_bulan(b), value=True, key=f"{prefix}_{b}")]
+    if len(pilih) < 2:
+        st.warning("Centang minimal dua bulan.")
+    return pilih
+
+
 def label_axis(b):
     """Label sumbu grafik: cukup nama bulan bila seluruh data berada di satu tahun."""
     return BLN[b[-2:]] if TAHUN_TUNGGAL else label_bulan(b)
@@ -1088,13 +1100,10 @@ def render_lkm():
 # 7. HALAMAN UTAMA
 # =====================================================================
 pasang_css()
-DATA = muat_semua()
-BULAN_LIST = sorted(DATA["kunci"].bulan.unique())
-AWAL, AKHIR = BULAN_LIST[0], BULAN_LIST[-1]
-TAHUN_TUNGGAL = len({b[:4] for b in BULAN_LIST}) == 1
-URUTAN_LABEL = [label_axis(b) for b in BULAN_LIST]
+DATA_PENUH = muat_semua()
+SEMUA_BULAN = sorted(DATA_PENUH["kunci"].bulan.unique())
 
-hero(f"Periode data: {label_bulan(AWAL)} - {label_bulan(AKHIR)}")
+hero(f"Periode data: {label_bulan(SEMUA_BULAN[0])} - {label_bulan(SEMUA_BULAN[-1])}")
 
 with st.sidebar:
     ojk_logo = uri_aset("ojk", tinggi=120, crop=True)
@@ -1102,12 +1111,13 @@ with st.sidebar:
         st.markdown(f'<img src="{ojk_logo}" style="height:38px;margin-bottom:6px"/>', unsafe_allow_html=True)
     st.markdown("### Filter Dana Pensiun")
     jenis_pilih = st.selectbox("Jenis dana pensiun", ["Semua"] + JENIS_DANA, format_func=lambda j: NAMA_JENIS[j])
-    bulan_pilih = st.select_slider("Bulan acuan", options=BULAN_LIST, value=AKHIR, format_func=label_bulan)
+    BULAN_LIST = pilih_bulan(SEMUA_BULAN, "dp")
     st.caption("Filter Dana Pensiun berlaku untuk tab Dana Pensiun: kartu indikator, peta, dan sebagian grafik. "
-               "Grafik tren menampilkan semua jenis dana sekaligus.")
+               "Grafik tren menampilkan semua jenis dana sekaligus. Angka kartu memakai bulan terakhir yang "
+               "dicentang; perubahan dihitung sejak bulan pertama yang dicentang.")
     st.markdown("---")
     st.markdown("### Filter LKM")
-    FILTER_LKM = lkm_section.filter_sidebar(DATA_DIR)
+    FILTER_LKM = lkm_section.filter_sidebar(DATA_DIR, pilih_bulan)
     st.markdown("---")
     st.markdown("**Penyusun**")
     for p in PENYUSUN:
@@ -1115,25 +1125,38 @@ with st.sidebar:
     st.markdown("---")
     st.caption("Sumber: Portal Data OJK. Angka dalam Rp triliun kecuali dinyatakan lain.")
 
+DP_SIAP = len(BULAN_LIST) >= 2
+if DP_SIAP:                                  # data Dana Pensiun hanya memuat bulan yang dicentang
+    DATA = {k: v[v.bulan.isin(BULAN_LIST)] for k, v in DATA_PENUH.items()}
+    AWAL, AKHIR = BULAN_LIST[0], BULAN_LIST[-1]
+    bulan_pilih = AKHIR
+    TAHUN_TUNGGAL = len({b[:4] for b in BULAN_LIST}) == 1
+    URUTAN_LABEL = [label_axis(b) for b in BULAN_LIST]
+
 render_konteks()
 tab_dp, tab_lkm = st.tabs(["Dana Pensiun", "LKM"])
 with tab_dp:
-    t1, t2, t3, t4, t5, t6, t7 = st.tabs(["Ringkasan", "Portofolio Investasi", "Aset Neto", "Kinerja",
-                                          "Wilayah & Entitas", "Fokus Jawa Timur", "Data & Variabel"])
-    with t1:
-        render_ringkasan(DATA, bulan_pilih, jenis_pilih, AWAL, AKHIR)
-    with t2:
-        render_portofolio(DATA, bulan_pilih, jenis_pilih, AWAL)
-    with t3:
-        render_aset_neto(DATA, bulan_pilih, jenis_pilih, AWAL)
-    with t4:
-        render_kinerja(DATA, bulan_pilih, AWAL)
-    with t5:
-        render_wilayah(DATA, bulan_pilih, jenis_pilih, AWAL)
-    with t6:
-        render_jatim(DATA, bulan_pilih, AWAL)
-    with t7:
-        render_data(DATA, AWAL, AKHIR)
+    if not DP_SIAP:
+        st.warning("Centang minimal dua bulan pada Filter Dana Pensiun di sidebar.")
+    else:
+        st.caption(f"Bulan ditampilkan: {', '.join(label_bulan(b) for b in BULAN_LIST)}. "
+                   f"Angka kartu = posisi {label_bulan(AKHIR)}; perubahan dihitung terhadap {label_bulan(AWAL)}.")
+        t1, t2, t3, t4, t5, t6, t7 = st.tabs(["Ringkasan", "Portofolio Investasi", "Aset Neto", "Kinerja",
+                                              "Wilayah & Entitas", "Fokus Jawa Timur", "Data & Variabel"])
+        with t1:
+            render_ringkasan(DATA, bulan_pilih, jenis_pilih, AWAL, AKHIR)
+        with t2:
+            render_portofolio(DATA, bulan_pilih, jenis_pilih, AWAL)
+        with t3:
+            render_aset_neto(DATA, bulan_pilih, jenis_pilih, AWAL)
+        with t4:
+            render_kinerja(DATA, bulan_pilih, AWAL)
+        with t5:
+            render_wilayah(DATA, bulan_pilih, jenis_pilih, AWAL)
+        with t6:
+            render_jatim(DATA, bulan_pilih, AWAL)
+        with t7:
+            render_data(DATA, AWAL, AKHIR)
 with tab_lkm:
     render_lkm()
 

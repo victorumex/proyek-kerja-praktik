@@ -567,7 +567,8 @@ def render_kinerja(ui, D, bulan, urutan):
         ui.tampil(ui.rapikan(fig, 340))
 
     with st.expander("Catatan metodologi dan kualitas data (dihitung otomatis)"):
-        st.markdown("\n".join(f"- {t}" for t in cek_kualitas(ui, N, P, info)))
+        pn = D.get("penuh", D)                 # catatan kualitas selalu atas seluruh bulan, bukan hanya yang dicentang
+        st.markdown("\n".join(f"- {t}" for t in cek_kualitas(ui, pn["N"], pn["P"], info)))
 
 
 def render_wilayah(ui, D, bulan, awal, urutan, G, prov=JATIM):
@@ -824,11 +825,12 @@ def render_provinsi(ui, D, bulan, awal, urutan, prov=JATIM):
             st.caption(f"Pinjaman/simpanan {A(j.ldr, 0)}%: pinjaman lebih kecil dari simpanan.")
 
     try:
-        kl = hitung_klaster(P, N.index[-1])["data"]
+        pn = D.get("penuh", D)                 # klaster selalu memakai bulan data terakhir
+        kl = hitung_klaster(pn["P"], pn["N"].index[-1])["data"]
         if prov in kl.index:
             r = int(kl.loc[prov, "klaster"])
             rekan = ", ".join(sorted(p for p in kl.index[kl.klaster == r] if p != prov)) or "tidak ada"
-            st.info(f"Pada analisis klaster {lab_penuh(N.index[-1])}, {prov} masuk **Klaster {r}** "
+            st.info(f"Pada analisis klaster {lab_penuh(pn['N'].index[-1])}, {prov} masuk **Klaster {r}** "
                     f"(bersama: {rekan}).")
     except Exception:
         pass
@@ -939,21 +941,24 @@ def render_data(ui, D, awal, akhir):
 # =====================================================================
 # 5. TITIK MASUK
 # =====================================================================
-def filter_sidebar(data_dir="data"):
+def filter_sidebar(data_dir, pilih_bulan):
     """Filter LKM untuk sidebar. Dipanggil dari app.py di dalam `with st.sidebar:`.
-    Mengembalikan dict(bulan, provinsi) atau None bila data LKM tidak dapat dimuat."""
+    `pilih_bulan` = fungsi kotak centang bulan dari app.py.
+    Mengembalikan dict(bulan_list, provinsi) atau None bila data LKM tidak dapat dimuat."""
     D = muat_lkm(str(data_dir), _tanda_file(data_dir))
     if "galat" in D:
         return None
     bl = sorted(set(D["P"].bulan) & set(D["N"].index))
-    bulan = st.select_slider("Bulan acuan LKM", options=bl, value=bl[-1], format_func=lab_penuh, key="lkm_bulan")
+    bulan_list = pilih_bulan(bl, "lkm")
     provs = sorted(D["P"].provinsi.unique())
     prov = st.selectbox("Provinsi sorotan LKM", provs, index=provs.index(JATIM) if JATIM in provs else 0,
                         key="lkm_provinsi")
-    st.caption("Bulan berlaku untuk kartu, neraca, peta, dan tabel LKM. Provinsi sorotan dipakai pada temuan, "
-               "grafik wilayah, dan tab Fokus Provinsi. Laba rugi dan klaster tetap menampilkan seluruh LKM "
-               "(datanya hanya nasional / mencakup semua provinsi).")
-    return dict(bulan=bulan, provinsi=prov)
+    st.caption("Bulan yang dicentang berlaku untuk seluruh tab LKM kecuali klaster (selalu memakai bulan data "
+               "terakhir). Angka kartu memakai bulan terakhir yang dicentang; perubahan dihitung sejak bulan "
+               "pertama yang dicentang. Provinsi sorotan dipakai pada temuan, grafik wilayah, dan tab Fokus "
+               "Provinsi. Laba rugi dan klaster tetap menampilkan seluruh LKM (datanya hanya nasional / "
+               "mencakup semua provinsi).")
+    return dict(bulan_list=bulan_list, provinsi=prov)
 
 
 def render(ui, data_dir="data", filt=None):
@@ -961,23 +966,25 @@ def render(ui, data_dir="data", filt=None):
     if "galat" in D:
         st.error(D["galat"])
         return
-    P, N = D["P"], D["N"]
-    bl = sorted(set(P.bulan) & set(N.index))
-    N = N.loc[bl]
-    D = dict(P=P[P.bulan.isin(bl)].copy(), N=N, info=D["info"])
-    awal, akhir = bl[0], bl[-1]
-    urutan = [lab(b) for b in bl]
-    G = ui.muat_geo()
+    semua = sorted(set(D["P"].bulan) & set(D["N"].index))
+    penuh = dict(P=D["P"][D["P"].bulan.isin(semua)].copy(), N=D["N"].loc[semua], info=D["info"])
+    if filt:                                   # filter dari sidebar
+        bl, prov = filt["bulan_list"], filt["provinsi"]
+    else:                                      # cadangan bila dipanggil tanpa filter sidebar
+        bl, prov = semua, JATIM
 
     ui.seksi("Lembaga Keuangan Mikro (LKM) Konvensional")
-    if filt:                                   # filter dari sidebar
-        bulan, prov = filt["bulan"], filt["provinsi"]
-        st.caption(f"Periode data LKM: {lab_penuh(awal)} - {lab_penuh(akhir)} · bulan acuan: {lab_penuh(bulan)} · "
-                   f"provinsi sorotan: {prov} (ubah di sidebar, bagian Filter LKM). Satuan Rp miliar (M). "
-                   "Sumber: Portal Data OJK.")
-    else:                                      # cadangan bila dipanggil tanpa filter sidebar
-        prov = JATIM
-        bulan = st.select_slider("Bulan acuan LKM", options=bl, value=akhir, format_func=lab_penuh, key="lkm_bulan")
+    if len(bl) < 2:
+        st.warning("Centang minimal dua bulan pada Filter LKM di sidebar.")
+        return
+    D = dict(P=penuh["P"][penuh["P"].bulan.isin(bl)].copy(), N=penuh["N"].loc[bl], info=D["info"], penuh=penuh)
+    awal, akhir = bl[0], bl[-1]
+    bulan = akhir                              # angka kartu = bulan terakhir yang dicentang
+    urutan = [lab(b) for b in bl]
+    G = ui.muat_geo()
+    st.caption(f"Bulan ditampilkan: {', '.join(lab_penuh(b) for b in bl)}. Angka kartu = posisi {lab_penuh(akhir)}; "
+               f"perubahan dihitung terhadap {lab_penuh(awal)} · provinsi sorotan: {prov} (ubah di sidebar, bagian "
+               "Filter LKM). Satuan Rp miliar (M). Sumber: Portal Data OJK.")
 
     t1, t2, t3, t4, t5, t6, t7 = st.tabs(["Ringkasan", "Neraca & Ekuitas", "Kinerja", "Wilayah & Entitas",
                                           "Klaster Provinsi", f"Fokus {prov}", "Data & Variabel"])
@@ -990,7 +997,7 @@ def render(ui, data_dir="data", filt=None):
     with t4:
         render_wilayah(ui, D, bulan, awal, urutan, G, prov)
     with t5:
-        render_klaster(ui, D, akhir, G)
+        render_klaster(ui, penuh, semua[-1], G)
     with t6:
         render_provinsi(ui, D, bulan, awal, urutan, prov)
     with t7:
